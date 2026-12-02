@@ -134,7 +134,7 @@ const API_PIN = '';
   .vtxt b{font-size:17px}
   .vsheet{display:block;font-size:14px;color:var(--muted)}
   .refs{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
-  .ref{display:inline-flex;flex-direction:column;align-items:center;min-width:84px;padding:4px 12px 6px;border-radius:12px;background:#111;color:#fff;font-size:30px;font-weight:900;line-height:1.05;font-variant-numeric:tabular-nums}
+  .ref{display:inline-flex;flex-direction:column;align-items:center;min-width:72px;padding:4px 10px 6px;border-radius:12px;background:#111;color:#fff;font-size:30px;font-weight:900;line-height:1.05;font-variant-numeric:tabular-nums}
   .ref small{font-size:13px;font-weight:800;letter-spacing:1.5px;opacity:.85;margin-bottom:2px}
   .welcome{background:#fff;border:2px dashed #999;border-radius:16px;padding:18px;font-size:20px;color:#333}
   .welcome b{color:var(--accent)}
@@ -320,7 +320,7 @@ function indexRecord(r){
   const raw = words(text);
   const toks = new Set();
   raw.forEach(w => { const p = phon(w); if (p) toks.add(p); });
-  // "V.K CHANDRAN" -> also "vk"; "PUTHAN PEEDIKAYIL" -> also "puthanpeedikayil"
+  // "K.P RAMAN" -> also "kp"; "PUTHIYA VEEDU" -> also "puthiyaveedu"
   for (let i=0;i<raw.length-1;i++){
     toks.add(phon(raw[i] + raw[i+1]));
     if (raw[i].length===1 && raw[i+1].length===1) toks.add(raw[i]+raw[i+1]);
@@ -337,7 +337,9 @@ function tokenScore(q, t){
   if (q.length >= 4){
     const allow = q.length >= 8 ? 2 : 1;
     if (Math.abs(q.length - t.length) <= allow && lev(q,t) <= allow) return 0.7;
-    if (t.length > q.length && lev(q, t.slice(0, q.length)) <= allow) return 0.65; // Pradeep -> Pratheepan
+    // start of a longer name with a small typo — only for longer words,
+    // otherwise "Suresh" would pull in every "Surendran"
+    if (q.length >= 6 && t.length > q.length && lev(q, t.slice(0, q.length)) <= allow) return 0.65;
     if (t.includes(q)) return 0.6;                             // part of a joined house name
   }
   return 0;
@@ -431,7 +433,10 @@ function cardHTML(m, i, list){
     amt = `<div class="amt none">No amount written</div>`;
   }
   // Big "where to find it" strip for checking against the written book
-  let refs = `<span class="ref"><small>ROW</small>${esc(r.row)}</span>`;
+  // "Sheet2" -> SHEET 2 ; any other tab name is shown as written
+  const sheetNo = String(r.sheet || '').replace(/^\s*sheet\s*/i, '') || r.sheet || '';
+  let refs = (sheetNo ? `<span class="ref"><small>SHEET</small>${esc(sheetNo)}</span>` : '') +
+             `<span class="ref"><small>ROW</small>${esc(r.row)}</span>`;
   if (r.bookPage) refs = `<span class="ref"><small>PAGE</small>${esc(r.bookPage)}</span>` + refs;
   if (r.serialNo) refs += `<span class="ref"><small>SL.NO</small>${esc(r.serialNo)}</span>`;
   return `<article class="card ${type}${m.similar ? ' sim' : ''}">
@@ -444,7 +449,7 @@ function cardHTML(m, i, list){
       ${amt}
     </div>
     <div class="verify">
-      <div class="vtxt">📖 Check in<br><b>${esc(book)}</b><span class="vsheet">${esc(r.sheet || '')}</span></div>
+      <div class="vtxt">📖 Check in<br><b>${esc(book)}</b></div>
       <div class="refs">${refs}</div>
     </div>
   </article>`;
@@ -528,7 +533,7 @@ function announce(){
     msg = `Found ${all.length}. ${nNew} in ${LABEL.NEW.speak}. ${nOld} in ${LABEL.OLD.speak}.`;
     if (all.length === 1){
       const r = all[0].r;
-      msg += ` ${titleCase(r.name)}, ${r.amount != null ? r.amount + ' rupees' : 'no amount written'}. Row ${r.row}.`;
+      msg += ` ${titleCase(r.name)}, ${r.amount != null ? r.amount + ' rupees' : 'no amount written'}. ${titleCase(r.sheet || '')}, row ${r.row}.`;
     }
   }
   try {
