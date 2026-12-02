@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b5d3b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gift Book">
+<title>Gift Book Search</title>
+<link rel="manifest" id="manifestLink">
+<link rel="icon" id="faviconLink">
+<link rel="apple-touch-icon" id="touchIconLink">
+<script>
+/* =====================================================================
+ *  CONFIG — EDIT THIS ONE LINE
+ *  Paste your Apps Script Web App URL (ends in /exec). No ?pin here.
+ * ===================================================================== */
+const API_URL = 'PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE';
+
+/* Optional: put the PIN here to skip the one-time PIN screen.
+ * Leave '' (recommended) — then anyone viewing this public page's source
+ * will NOT see the PIN. The PIN is asked once and remembered on the phone. */
+const API_PIN = '';
+</script>
+<style>
+  :root{
+    --bg:#f4f5f2; --panel:#ffffff; --ink:#111111; --muted:#4a4a4a; --line:#cfd3cc;
+    --new:#0b6b3a; --new-bg:#e3f4ea; --new-ink:#ffffff;
+    --old:#f59e0b; --old-bg:#fff4dc; --old-ink:#231400; --old-edge:#b45309;
+    --accent:#0b5d3b; --danger:#b3261e; --focus:#1d4ed8;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Malayalam", sans-serif;
+    font-size:20px; line-height:1.35; -webkit-text-size-adjust:100%;
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  .wrap{max-width:720px;margin:0 auto;padding:12px 16px 40px}
+  header{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:4px 0 10px}
+  header h1{font-size:24px;margin:0;color:var(--accent);letter-spacing:.2px}
+  #status{font-size:15px;color:var(--muted);text-align:right}
+  button{font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  button:focus-visible,input:focus-visible{outline:4px solid var(--focus);outline-offset:2px}
+
+  /* Search row */
+  .searchRow{display:flex;gap:10px}
+  #q{
+    flex:1;min-width:0;height:68px;font-size:26px;font-weight:600;padding:0 16px;
+    border:3px solid #333;border-radius:14px;background:#fff;color:var(--ink);
+  }
+  #q::placeholder{color:#777;font-weight:500}
+  #clearBtn{
+    flex:0 0 auto;min-width:104px;height:68px;border-radius:14px;font-size:22px;font-weight:800;
+    background:#fff;color:var(--danger);border:3px solid var(--danger);
+  }
+  #clearBtn:active{background:#fde8e6}
+
+  /* Mic */
+  #micBtn{
+    display:flex;align-items:center;justify-content:center;gap:14px;width:100%;
+    margin-top:12px;min-height:92px;border-radius:20px;border:0;
+    background:var(--accent);color:#fff;font-size:28px;font-weight:800;
+    box-shadow:0 4px 0 #063a25;
+  }
+  #micBtn:active{transform:translateY(2px);box-shadow:0 2px 0 #063a25}
+  #micBtn svg{width:44px;height:44px;flex:0 0 auto}
+  #micBtn.listening{background:var(--danger);box-shadow:0 4px 0 #6e1712;animation:pulse 1.1s ease-in-out infinite}
+  @keyframes pulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.25)}}
+  #micBtn[disabled]{background:#8a8a8a;box-shadow:none}
+
+  .opts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+  .opts .lbl{font-size:16px;color:var(--muted);margin-right:2px}
+  .seg{display:inline-flex;border:2px solid #555;border-radius:12px;overflow:hidden}
+  .seg button{border:0;background:#fff;color:#222;font-size:18px;font-weight:700;padding:10px 14px;min-height:48px}
+  .seg button[aria-pressed="true"]{background:#222;color:#fff}
+  #speakBtn{border:2px solid #555;border-radius:12px;background:#fff;font-size:18px;font-weight:700;padding:10px 14px;min-height:48px;margin-left:auto}
+  #speakBtn[aria-pressed="true"]{background:#222;color:#fff}
+
+  #hint{margin:10px 2px 0;font-size:18px;color:var(--muted);min-height:1.4em}
+  #hint.err{color:var(--danger);font-weight:700}
+
+  /* Filter pills */
+  .pills{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0 12px}
+  .pill{
+    min-height:60px;border-radius:30px;border:3px solid #444;background:#fff;color:#111;
+    font-size:19px;font-weight:800;padding:4px 6px;line-height:1.1;
+  }
+  .pill small{display:block;font-size:15px;font-weight:700;opacity:.85}
+  .pill[aria-pressed="true"]{background:#111;color:#fff;border-color:#111}
+  .pill.p-new[aria-pressed="true"]{background:var(--new);border-color:var(--new)}
+  .pill.p-old[aria-pressed="true"]{background:var(--old);border-color:var(--old-edge);color:var(--old-ink)}
+
+  /* Summary banner */
+  #summary{display:none;border-radius:16px;padding:14px 16px;margin-bottom:14px;background:#1f2937;color:#fff;font-size:21px;font-weight:700}
+  #summary.none{background:#7a1d16}
+  #summary .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  #summary .chip{border-radius:10px;padding:6px 12px;font-size:19px;font-weight:800}
+  .chip.c-new{background:var(--new);color:#fff;border:2px solid #9be2b9}
+  .chip.c-old{background:var(--old);color:var(--old-ink);border:2px solid #ffd48a}
+  #summary .sub{display:block;font-size:16px;font-weight:600;opacity:.9;margin-top:8px}
+
+  /* Cards */
+  .card{background:var(--panel);border-radius:16px;margin:0 0 14px;overflow:hidden;border:3px solid;box-shadow:0 2px 6px rgba(0,0,0,.08)}
+  .card.new{border-color:var(--new)}
+  .card.old{border-color:var(--old-edge)}
+  .src{padding:10px 14px;font-size:19px;font-weight:900;letter-spacing:.6px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .card.new .src{background:var(--new);color:var(--new-ink)}
+  .card.old .src{background:var(--old);color:var(--old-ink)}
+  .src .num{font-size:15px;font-weight:700;opacity:.9;letter-spacing:0}
+  .body{display:flex;gap:12px;padding:14px;align-items:flex-start}
+  .card.new .body{background:var(--new-bg)}
+  .card.old .body{background:var(--old-bg)}
+  .left{flex:1;min-width:0}
+  .name{font-size:23px;font-weight:800;overflow-wrap:break-word;word-break:normal;hyphens:manual}
+  .line{font-size:18px;color:#222;margin-top:4px;overflow-wrap:break-word}
+  .line b{color:#000}
+  .note{font-size:17px;margin-top:6px;color:#5a2a00;font-weight:600}
+  .amt{flex:0 0 auto;text-align:right;font-size:32px;font-weight:900;white-space:nowrap}
+  .amt .raw{display:block;font-size:14px;font-weight:700;color:#5a2a00;white-space:normal;max-width:130px;margin-left:auto}
+  .amt.none{font-size:18px;color:var(--muted);font-weight:700;white-space:normal;max-width:120px}
+
+  .more{text-align:center;color:var(--muted);font-size:18px;margin:8px 0 16px}
+  .simtag{display:inline-block;margin-top:6px;padding:3px 10px;border-radius:8px;background:#fff;border:2px dashed #555;font-size:16px;font-weight:800;color:#333}
+  .card.sim .name{color:#333}
+
+  /* Row number strip — for checking against the written book */
+  .verify{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:#fff;border-top:3px dashed}
+  .card.new .verify{border-top-color:var(--new)}
+  .card.old .verify{border-top-color:var(--old-edge)}
+  .vtxt{font-size:16px;line-height:1.25;color:#222}
+  .vtxt b{font-size:17px}
+  .vsheet{display:block;font-size:14px;color:var(--muted)}
+  .refs{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+  .ref{display:inline-flex;flex-direction:column;align-items:center;min-width:84px;padding:4px 12px 6px;border-radius:12px;background:#111;color:#fff;font-size:30px;font-weight:900;line-height:1.05;font-variant-numeric:tabular-nums}
+  .ref small{font-size:13px;font-weight:800;letter-spacing:1.5px;opacity:.85;margin-bottom:2px}
+  .welcome{background:#fff;border:2px dashed #999;border-radius:16px;padding:18px;font-size:20px;color:#333}
+  .welcome b{color:var(--accent)}
+
+  footer{margin-top:20px;display:flex;gap:10px;flex-wrap:wrap}
+  footer button{flex:1;min-height:52px;border-radius:12px;border:2px solid #666;background:#fff;font-size:17px;font-weight:700;color:#222}
+
+  /* PIN screen */
+  #pinScreen{position:fixed;inset:0;background:var(--bg);display:none;z-index:10;overflow:auto}
+  #pinScreen .wrap{padding-top:40px}
+  #pinScreen h2{font-size:28px;margin:0 0 8px;color:var(--accent)}
+  #pinInput{width:100%;height:72px;font-size:36px;text-align:center;letter-spacing:10px;border:3px solid #333;border-radius:14px;margin:16px 0}
+  #pinSave{width:100%;min-height:72px;border-radius:16px;border:0;background:var(--accent);color:#fff;font-size:26px;font-weight:800}
+  #pinMsg{color:var(--danger);font-weight:700;min-height:1.4em;margin-top:12px}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+  <header>
+    <h1>Gift Book Search</h1>
+    <div id="status">Loading…</div>
+  </header>
+
+  <div class="searchRow">
+    <label for="q" class="sr">Name, house name or place</label>
+    <input id="q" type="search" inputmode="search" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" placeholder="Type a name…" enterkeyhint="search">
+    <button id="clearBtn" type="button" aria-label="Clear search">✕ Clear</button>
+  </div>
+
+  <button id="micBtn" type="button" aria-live="polite">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><path d="M12 18v4"/><path d="M8 22h8"/></svg>
+    <span id="micLabel">Tap &amp; Speak a Name</span>
+  </button>
+
+  <div class="opts">
+    <span class="lbl">Voice:</span>
+    <div class="seg" role="group" aria-label="Voice language">
+      <button type="button" id="langEn" aria-pressed="true">English</button>
+      <button type="button" id="langMl" aria-pressed="false">മലയാളം</button>
+    </div>
+    <button type="button" id="speakBtn" aria-pressed="true">🔊 Read out</button>
+  </div>
+
+  <div id="hint"></div>
+
+  <div class="pills" role="group" aria-label="Filter list">
+    <button type="button" class="pill p-all" data-f="ALL" aria-pressed="true">All<small id="cAll">0</small></button>
+    <button type="button" class="pill p-new" data-f="NEW" aria-pressed="false">New Only<small id="cNew">0</small></button>
+    <button type="button" class="pill p-old" data-f="OLD" aria-pressed="false">Old Only<small id="cOld">0</small></button>
+  </div>
+
+  <div id="summary" role="status" aria-live="polite"></div>
+  <div id="results"></div>
+
+  <footer>
+    <button type="button" id="refreshBtn">↻ Refresh data</button>
+    <button type="button" id="pinChangeBtn">Change PIN</button>
+  </footer>
+</div>
+
+<div id="pinScreen" role="dialog" aria-modal="true" aria-labelledby="pinTitle">
+  <div class="wrap">
+    <h2 id="pinTitle">Enter PIN</h2>
+    <div>Enter the 4-digit PIN once. This phone will remember it.</div>
+    <input id="pinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="off" aria-label="PIN">
+    <button id="pinSave" type="button">Open</button>
+    <div id="pinMsg"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ------------------------------------------------------------------
+ *  Labels
+ * ------------------------------------------------------------------ */
+const LABEL = {
+  NEW: { badge: '🟢 NEW — ABHISHEK MARRIAGE', short: 'NEW (Marriage)', speak: 'new list, Abhishek marriage' },
+  OLD: { badge: '🟠 OLD — HOUSEWARMING',     short: 'OLD (Housewarming)', speak: 'old list, housewarming' }
+};
+const LS_PIN = 'gb_pin', LS_DATA = 'gb_data_v1', LS_LANG = 'gb_lang', LS_SPEAK = 'gb_speak';
+
+/* ------------------------------------------------------------------
+ *  Safe storage (private mode / blocked storage never breaks the app)
+ * ------------------------------------------------------------------ */
+const store = {
+  get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+  set(k,v){ try { localStorage.setItem(k,v); } catch(e){} },
+  del(k){ try { localStorage.removeItem(k); } catch(e){} }
+};
+
+const $ = id => document.getElementById(id);
+const els = {
+  q:$('q'), clear:$('clearBtn'), mic:$('micBtn'), micLabel:$('micLabel'), hint:$('hint'),
+  status:$('status'), summary:$('summary'), results:$('results'),
+  langEn:$('langEn'), langMl:$('langMl'), speak:$('speakBtn'),
+  cAll:$('cAll'), cNew:$('cNew'), cOld:$('cOld'),
+  refresh:$('refreshBtn'), pinChange:$('pinChangeBtn'),
+  pinScreen:$('pinScreen'), pinInput:$('pinInput'), pinSave:$('pinSave'), pinMsg:$('pinMsg')
+};
+
+let DATA = [];          // indexed records
+let SOURCES = [];
+let filter = 'ALL';
+let lastMatches = [];   // [{ r, similar }] — ALL matches, NEW first, then OLD
+let lastQuery = '';
+let lang = store.get(LS_LANG) === 'ml-IN' ? 'ml-IN' : 'en-IN';
+let speakOn = store.get(LS_SPEAK) !== '0';
+
+/* ------------------------------------------------------------------
+ *  Malayalam script -> Latin (so Malayalam voice input can match
+ *  the English-letter names in the sheets)
+ * ------------------------------------------------------------------ */
+const ML_V = {'അ':'a','ആ':'aa','ഇ':'i','ഈ':'ee','ഉ':'u','ഊ':'oo','ഋ':'ri','എ':'e','ഏ':'e','ഐ':'ai','ഒ':'o','ഓ':'o','ഔ':'au'};
+const ML_C = {'ക':'k','ഖ':'kh','ഗ':'g','ഘ':'gh','ങ':'ng','ച':'ch','ഛ':'chh','ജ':'j','ഝ':'jh','ഞ':'nj','ട':'t','ഠ':'th','ഡ':'d','ഢ':'dh','ണ':'n','ത':'th','ഥ':'th','ദ':'d','ധ':'dh','ന':'n','പ':'p','ഫ':'ph','ബ':'b','ഭ':'bh','മ':'m','യ':'y','ര':'r','റ':'r','ല':'l','ള':'l','ഴ':'zh','വ':'v','ശ':'sh','ഷ':'sh','സ':'s','ഹ':'h','\u0001':'nt','\u0002':'tt'};
+const ML_S = {'ാ':'aa','ി':'i','ീ':'ee','ു':'u','ൂ':'oo','ൃ':'ri','െ':'e','േ':'e','ൈ':'ai','ൊ':'o','ോ':'o','ൌ':'au','ൗ':'au'};
+const ML_X = {'ൺ':'n','ൻ':'n','ർ':'r','ൽ':'l','ൾ':'l','ൿ':'k','ം':'m','ഃ':'h'};
+const VIRAMA = '്';
+function hasMalayalam(s){ return /[ഀ-ൿ]/.test(s); }
+function ml2latin(s){
+  s = s.replace(/ന്റ/g,'\u0001').replace(/റ്റ/g,'\u0002');
+  let out = '';
+  for (let i = 0; i < s.length; i++){
+    const ch = s[i];
+    if (ML_C[ch] !== undefined){
+      const nx = s[i+1];
+      if (ML_S[nx]){ out += ML_C[ch] + ML_S[nx]; i++; }
+      else if (nx === VIRAMA){ out += ML_C[ch]; i++; }
+      else out += ML_C[ch] + 'a';
+    }
+    else if (ML_V[ch]) out += ML_V[ch];
+    else if (ML_X[ch]) out += ML_X[ch];
+    else if (ch === '‌' || ch === '‍' || ch === VIRAMA) { /* skip */ }
+    else out += ch;
+  }
+  return out.replace(/([kgcjtdpbsz]h)\1/g, '$1');   // ത്ത "thth" -> "th"
+}
+
+/* ------------------------------------------------------------------
+ *  Phonetic key for Kerala / Indian spellings
+ *  Muhammed=Mohammed, Sreejith=Srijith, Byju=Biju, Bhaskaran=Baskaran,
+ *  Sasidharan=Sasidaran, Shaji=Saji, Kunhi=Kunji, Pradeep=Pratheep ...
+ * ------------------------------------------------------------------ */
+function phon(w){
+  w = String(w).toLowerCase().replace(/[^a-z0-9]/g,'');
+  if (!w) return '';
+  w = w.replace(/ph/g,'f')
+       .replace(/zh/g,'l')            // ഴ: Kozhikode ~ Kolikode
+       .replace(/nh/g,'nj')           // Kunhi ~ Kunji
+       .replace(/([bcdgkpstj])h/g,'$1')  // th/dh/bh/kh/gh/sh/ch -> t/d/b/k/g/s/c
+       .replace(/ck/g,'k').replace(/q/g,'k').replace(/x/g,'ks')
+       .replace(/w/g,'v').replace(/y/g,'i').replace(/z/g,'s')
+       .replace(/d/g,'t')             // Pradeep ~ Pratheep, Sasidaran ~ Sasitharan
+       .replace(/ee/g,'i').replace(/oo/g,'u').replace(/ou/g,'u')
+       .replace(/o/g,'u').replace(/e/g,'i');
+  return w.replace(/(.)\1+/g,'$1');  // collapse doubles: aa, ll, kk, mm...
+}
+
+function lev(a,b){
+  if (a === b) return 0;
+  const m = a.length, n = b.length;
+  if (!m) return n; if (!n) return m;
+  let prev = new Array(n+1), cur = new Array(n+1);
+  for (let j=0;j<=n;j++) prev[j]=j;
+  for (let i=1;i<=m;i++){
+    cur[0]=i;
+    for (let j=1;j<=n;j++){
+      cur[j] = Math.min(prev[j]+1, cur[j-1]+1, prev[j-1] + (a[i-1]===b[j-1]?0:1));
+    }
+    [prev,cur]=[cur,prev];
+  }
+  return prev[n];
+}
+
+function words(s){ return String(s||'').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean); }
+
+/** Build the searchable token list for one record. */
+function indexRecord(r){
+  let text = [r.name, r.houseName, r.place].join(' ');
+  if (hasMalayalam(text)) text += ' ' + ml2latin(text);   // names typed in Malayalam
+  const raw = words(text);
+  const toks = new Set();
+  raw.forEach(w => { const p = phon(w); if (p) toks.add(p); });
+  // "V.K CHANDRAN" -> also "vk"; "PUTHAN PEEDIKAYIL" -> also "puthanpeedikayil"
+  for (let i=0;i<raw.length-1;i++){
+    toks.add(phon(raw[i] + raw[i+1]));
+    if (raw[i].length===1 && raw[i+1].length===1) toks.add(raw[i]+raw[i+1]);
+  }
+  r._toks = Array.from(toks);
+  r._text = raw.join(' ');
+  return r;
+}
+
+function tokenScore(q, t){
+  if (t === q) return 1;
+  if (q.length >= 2 && t.startsWith(q)) return 0.9;          // Sasi -> Sasidaran
+  if (t.length >= 4 && q.startsWith(t)) return 0.8;          // Krishnan -> Krishna
+  if (q.length >= 4){
+    const allow = q.length >= 8 ? 2 : 1;
+    if (Math.abs(q.length - t.length) <= allow && lev(q,t) <= allow) return 0.7;
+    if (t.length > q.length && lev(q, t.slice(0, q.length)) <= allow) return 0.65; // Pradeep -> Pratheepan
+    if (t.includes(q)) return 0.6;                             // part of a joined house name
+  }
+  return 0;
+}
+
+function prepareQuery(text){
+  let t = String(text||'').trim();
+  if (hasMalayalam(t)) t = ml2latin(t);
+  const ws = words(t);
+  const digits = ws.length === 1 && /^\d+$/.test(ws[0]) ? Number(ws[0]) : null;
+  // Single letters (initials like "K P") stay single; longer words never
+  // collapse to one letter (e.g. "zzzz").
+  const toks = ws.map(w => { const p = phon(w); return w.length >= 2 && p.length < 2 ? w : p; }).filter(Boolean);
+  const hasLong = toks.some(x => x.length >= 2);
+  return { latin: t, toks, hasLong, digits, phrase: ws.join(' ') };
+}
+
+/** Scores >= STRONG are "sounds the same"; lower = "similar spelling". */
+const STRONG = 0.8;
+
+/**
+ * Returns EVERY matching record as [{ r, similar }], sorted:
+ * NEW first, then OLD; inside each, closest matches first.
+ * Similar spellings are included (and marked ≈ on the card), never hidden.
+ */
+function search(text){
+  return scoreAll(text).map(x => ({ r: x.r, similar: x.score < STRONG }));
+}
+function amountNumbers(t){ return (String(t||'').replace(/,/g,'').match(/\d+/g) || []).map(Number); }
+
+function scoreAll(text){
+  const Q = prepareQuery(text);
+  if (!Q.toks.length) return [];
+  const out = [];
+  for (const r of DATA){
+    let score;
+    if (Q.digits !== null){
+      // exact amount only: "500" must not match 1500 or 2500
+      if (r.amount === Q.digits || amountNumbers(r.amountText).indexOf(Q.digits) >= 0) score = 1; else continue;
+    } else {
+      let sum = 0, n = 0, ok = true;
+      for (const q of Q.toks){
+        const single = q.length === 1;
+        let best = 0;
+        for (const t of r._toks){
+          const s = single ? (t === q ? 1 : 0) : tokenScore(q, t);
+          if (s > best){ best = s; if (s === 1) break; }
+        }
+        if (single && Q.hasLong){ sum += best * 0.2; continue; } // initials optional
+        if (best === 0){ ok = false; break; }
+        sum += best; n++;
+      }
+      if (!ok) continue;
+      score = n ? sum / n : 0;
+      if (Q.phrase.length >= 3 && r._text.indexOf(Q.phrase) >= 0) score += 0.3; // exact words in order
+    }
+    out.push({ r, score });
+  }
+  out.sort((a,b) => {
+    if (a.r.eventType !== b.r.eventType) return a.r.eventType === 'NEW' ? -1 : 1;  // NEW first
+    if (b.score !== a.score) return b.score - a.score;
+    return a.r.name.localeCompare(b.r.name);
+  });
+  return out;
+}
+
+/* ------------------------------------------------------------------
+ *  Rendering
+ * ------------------------------------------------------------------ */
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function rupees(n){ try { return '₹' + Number(n).toLocaleString('en-IN'); } catch(e){ return '₹' + n; } }
+function isPlainNumber(t){ return /^\s*₹?\s*\d[\d,]*(\.\d+)?\s*$/.test(t||''); }
+function titleCase(s){ return String(s).toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase()); }
+
+function cardHTML(m, i, list){
+  const r = m.r;
+  const type = r.eventType === 'NEW' ? 'new' : 'old';
+  const L = LABEL[r.eventType] || { badge: r.eventLabel };
+  const book = r.eventType === 'NEW' ? 'Marriage book' : 'Housewarming book';
+  let lines = '';
+  if (m.similar)   lines += `<div class="simtag">≈ Similar spelling — please check</div>`;
+  if (r.houseName) lines += `<div class="line"><b>House:</b> ${esc(r.houseName)}</div>`;
+  if (r.place)     lines += `<div class="line"><b>Place:</b> ${esc(r.place)}</div>`;
+  if (r.notes)     lines += `<div class="note">Note: ${esc(r.notes)}</div>`;
+  let amt;
+  if (r.amount !== null && r.amount !== undefined && r.amount !== ''){
+    amt = `<div class="amt">${esc(rupees(r.amount))}` +
+          (r.amountText && !isPlainNumber(r.amountText) ? `<span class="raw">Written as: ${esc(r.amountText)}</span>` : '') +
+          `</div>`;
+  } else {
+    amt = `<div class="amt none">No amount written</div>`;
+  }
+  // Big "where to find it" strip for checking against the written book
+  let refs = `<span class="ref"><small>ROW</small>${esc(r.row)}</span>`;
+  if (r.bookPage) refs = `<span class="ref"><small>PAGE</small>${esc(r.bookPage)}</span>` + refs;
+  if (r.serialNo) refs += `<span class="ref"><small>SL.NO</small>${esc(r.serialNo)}</span>`;
+  return `<article class="card ${type}${m.similar ? ' sim' : ''}">
+    <div class="src"><span>${esc(L.badge)}</span><span class="num">${i+1} of ${list.length}</span></div>
+    <div class="body">
+      <div class="left">
+        <div class="name">${esc(r.name)}</div>
+        ${lines}
+      </div>
+      ${amt}
+    </div>
+    <div class="verify">
+      <div class="vtxt">📖 Check in<br><b>${esc(book)}</b><span class="vsheet">${esc(r.sheet || '')}</span></div>
+      <div class="refs">${refs}</div>
+    </div>
+  </article>`;
+}
+
+function render(){
+  const all = lastMatches;
+  const nNew = all.filter(m => m.r.eventType === 'NEW').length;
+  const nOld = all.filter(m => m.r.eventType === 'OLD').length;
+  const nSim = all.filter(m => m.similar).length;
+  els.cAll.textContent = all.length; els.cNew.textContent = nNew; els.cOld.textContent = nOld;
+  document.querySelectorAll('.pill').forEach(p => p.setAttribute('aria-pressed', String(p.dataset.f === filter)));
+
+  if (!lastQuery){
+    els.summary.style.display = 'none';
+    els.results.innerHTML = DATA.length ? welcomeHTML() : '';
+    return;
+  }
+
+  // Summary banner — ALWAYS before the cards
+  els.summary.style.display = 'block';
+  if (!all.length){
+    els.summary.className = 'none';
+    els.summary.innerHTML = `No one found for “${esc(lastQuery)}”.` +
+      `<span class="sub">Try only the first name, or only the house name. Or tap the mic and say it slowly.</span>`;
+    els.results.innerHTML = '';
+    return;
+  }
+  els.summary.className = '';
+  const filterNote = filter === 'NEW' ? 'Showing NEW only — tap “All” to see both.' : filter === 'OLD' ? 'Showing OLD only — tap “All” to see both.' : '';
+  const fuzzyNote = nSim === all.length ? 'No exact match — these names have a similar spelling (≈).' :
+                    nSim ? `${all.length - nSim} close match${all.length - nSim === 1 ? '' : 'es'} + ${nSim} similar spelling${nSim === 1 ? '' : 's'} (marked ≈).` : '';
+  els.summary.innerHTML =
+    `Found ${all.length} match${all.length === 1 ? '' : 'es'} for “${esc(lastQuery)}”` +
+    `<div class="chips"><span class="chip c-new">${nNew} in NEW (Marriage)</span>` +
+    `<span class="chip c-old">${nOld} in OLD (Housewarming)</span></div>` +
+    (fuzzyNote ? `<span class="sub">${fuzzyNote}</span>` : '') +
+    (filterNote ? `<span class="sub">${filterNote}</span>` : '');
+
+  // ALL matches are shown — no limit, nothing hidden behind a button
+  const shown = all.filter(m => filter === 'ALL' || m.r.eventType === filter);
+  let html = shown.map(cardHTML).join('');
+  if (!shown.length){
+    html = `<div class="welcome">No ${filter === 'NEW' ? 'NEW (Marriage)' : 'OLD (Housewarming)'} entries for this name. Tap <b>All</b>.</div>`;
+  } else if (shown.length > 5){
+    html += `<div class="more">— End of list: ${shown.length} shown —</div>`;
+  }
+  els.results.innerHTML = html;
+}
+
+function welcomeHTML(){
+  return `<div class="welcome">Tap the green <b>Speak</b> button and say a <b>name</b>, <b>house name</b> or <b>place</b>.<br><br>` +
+    `<span style="color:var(--new);font-weight:800">🟢 NEW</span> = Abhishek Marriage<br>` +
+    `<span style="color:var(--old-edge);font-weight:800">🟠 OLD</span> = Housewarming</div>`;
+}
+
+function refreshMatches(){
+  lastMatches = lastQuery ? search(lastQuery) : [];
+}
+
+function runSearch(text, fromVoice){
+  lastQuery = String(text||'').trim();
+  refreshMatches();
+  filter = 'ALL';
+  if (lastQuery && hasMalayalam(lastQuery)) setHint('Searching as: ' + titleCase(prepareQuery(lastQuery).latin));
+  render();
+  if (fromVoice) { announce(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+}
+
+/* ------------------------------------------------------------------
+ *  Read-out (text to speech)
+ * ------------------------------------------------------------------ */
+function announce(){
+  if (!speakOn || !('speechSynthesis' in window)) return;
+  const all = lastMatches;
+  const nNew = all.filter(m => m.r.eventType === 'NEW').length;
+  const nOld = all.length - nNew;
+  let msg;
+  if (!all.length) msg = 'No one found. Please try again.';
+  else {
+    msg = `Found ${all.length}. ${nNew} in ${LABEL.NEW.speak}. ${nOld} in ${LABEL.OLD.speak}.`;
+    if (all.length === 1){
+      const r = all[0].r;
+      msg += ` ${titleCase(r.name)}, ${r.amount != null ? r.amount + ' rupees' : 'no amount written'}. Row ${r.row}.`;
+    }
+  }
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(msg);
+    u.lang = 'en-IN'; u.rate = 0.9;
+    speechSynthesis.speak(u);
+  } catch(e){}
+}
+
+/* ------------------------------------------------------------------
+ *  Voice search (Web Speech API)
+ * ------------------------------------------------------------------ */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, listening = false;
+
+function setHint(t, isErr){ els.hint.textContent = t || ''; els.hint.className = isErr ? 'err' : ''; }
+function setListening(on){
+  listening = on;
+  els.mic.classList.toggle('listening', on);
+  els.micLabel.textContent = on ? 'Listening… speak now' : 'Tap & Speak a Name';
+}
+
+function startVoice(){
+  if (!SR){ setHint('Voice search needs Google Chrome. You can still type the name.', true); return; }
+  if (listening && rec){ try { rec.stop(); } catch(e){} return; }
+  try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch(e){}
+  rec = new SR();
+  rec.lang = lang;
+  rec.interimResults = true;
+  rec.maxAlternatives = 5;
+  rec.continuous = false;
+  let finalDone = false, gotInterim = false, hadError = false;
+  const prevValue = els.q.value;
+
+  rec.onstart = () => {
+    setListening(true);
+    els.q.value = '';   // show only what is being heard now
+    setHint(lang === 'ml-IN' ? 'പേര് പറയൂ… (Say the name)' : 'Say the name now…');
+  };
+  rec.onresult = (ev) => {
+    const res = ev.results[ev.results.length - 1];
+    if (!res.isFinal){ gotInterim = true; els.q.value = res[0].transcript; return; }
+    finalDone = true;
+    // Try each alternative the phone heard; use the first that finds someone.
+    const alts = [];
+    for (let i = 0; i < res.length; i++){ const t = (res[i].transcript||'').trim(); if (t && alts.indexOf(t) < 0) alts.push(t); }
+    let chosen = alts[0] || '';
+    // Prefer a guess with a close match; else any guess that finds someone.
+    const hasClose = a => search(a).some(m => !m.similar);
+    const close = alts.find(hasClose);
+    if (close) chosen = close;
+    else { const anyHit = alts.find(a => search(a).length); if (anyHit) chosen = anyHit; }
+    els.q.value = chosen;
+    setHint(alts.length > 1 && chosen !== alts[0] ? `Heard “${alts[0]}” — showing “${chosen}”` : '');
+    runSearch(chosen, true);
+  };
+  rec.onerror = (ev) => {
+    const e = ev.error;
+    hadError = true;
+    if (!finalDone) els.q.value = prevValue;   // put the previous search back
+    if (e === 'not-allowed' || e === 'service-not-allowed')
+      setHint('Microphone is blocked. In Chrome tap ⋮ → Settings → Site settings → Microphone → allow this site.', true);
+    else if (e === 'no-speech') setHint('Did not hear anything. Tap the button and speak.', true);
+    else if (e === 'network') setHint('Voice needs internet. Please check the connection.', true);
+    else if (e === 'audio-capture') setHint('No microphone found.', true);
+    else if (e !== 'aborted') setHint('Voice error: ' + e + '. Please try again.', true);
+  };
+  rec.onend = () => {
+    setListening(false);
+    if (finalDone || hadError) return;
+    // Stopped early (button tapped again): search what was heard so far.
+    if (gotInterim && els.q.value){ setHint(''); runSearch(els.q.value, true); }
+    else { els.q.value = prevValue; if (!els.hint.classList.contains('err')) setHint(''); }
+  };
+  try { rec.start(); } catch(e){ setListening(false); setHint('Could not start the microphone. Try again.', true); }
+}
+
+function setLang(l){
+  lang = l; store.set(LS_LANG, l);
+  els.langEn.setAttribute('aria-pressed', String(l === 'en-IN'));
+  els.langMl.setAttribute('aria-pressed', String(l === 'ml-IN'));
+}
+function setSpeak(on){
+  speakOn = on; store.set(LS_SPEAK, on ? '1' : '0');
+  els.speak.setAttribute('aria-pressed', String(on));
+  els.speak.textContent = on ? '🔊 Read out' : '🔇 Silent';
+}
+
+/* ------------------------------------------------------------------
+ *  Data loading (cached on the phone -> instant open, works offline)
+ * ------------------------------------------------------------------ */
+function getPin(){ return store.get(LS_PIN) || API_PIN || ''; }
+
+function applyData(payload, fromCache){
+  DATA = (payload.records || []).map(r => indexRecord(Object.assign({}, r)));
+  SOURCES = payload.sources || [];
+  const nNew = DATA.filter(r => r.eventType === 'NEW').length;
+  const nOld = DATA.length - nNew;
+  const when = payload.generatedAt ? new Date(payload.generatedAt) : null;
+  const whenTxt = when && !isNaN(when) ? when.toLocaleDateString('en-IN', { day:'numeric', month:'short' }) + ' ' +
+                  when.toLocaleTimeString('en-IN', { hour:'numeric', minute:'2-digit' }) : '';
+  els.status.innerHTML = `${DATA.length.toLocaleString('en-IN')} names<br>` +
+    `NEW ${nNew ? nNew : '—'} · OLD ${nOld}` + (whenTxt ? `<br>${fromCache ? 'Saved' : 'Updated'} ${esc(whenTxt)}` : '');
+  const errs = SOURCES.filter(s => s.error).map(s => `${s.eventType}: ${s.error}`);
+  if (errs.length) setHint('Sheet problem — ' + errs.join(' | '), true);
+  if (lastQuery) refreshMatches();
+  render();
+}
+
+async function loadData(manual){
+  if (/^PASTE_/.test(API_URL)){
+    els.status.textContent = 'Not set up';
+    setHint('Setup needed: paste the Apps Script Web App URL into API_URL in index.html.', true);
+    return;
+  }
+  const pin = getPin();
+  if (!pin){ showPin(); return; }
+  if (manual) els.status.textContent = 'Refreshing…';
+  try {
+    const url = API_URL + (API_URL.indexOf('?') >= 0 ? '&' : '?') + 'pin=' + encodeURIComponent(pin) + '&t=' + Date.now();
+    const res = await fetch(url, { method: 'GET', redirect: 'follow', cache: 'no-store' });
+    const json = await res.json();
+    if (!json.ok){
+      if (json.error === 'BAD_PIN'){ store.del(LS_PIN); store.del(LS_DATA); DATA = []; render(); showPin('Wrong PIN. Please try again.'); return; }
+      throw new Error(json.message || json.error || 'Unknown error');
+    }
+    const errs = (json.sources || []).filter(s => s.error);
+    if (errs.length && DATA.length){
+      // A sheet failed to read — keep the good list already saved on this phone.
+      setHint('Sheet problem (' + errs.map(s => s.eventType + ': ' + s.error).join(' | ') + ') — still using the saved list.', true);
+      return;
+    }
+    store.set(LS_DATA, JSON.stringify(json));
+    applyData(json, false);
+    if (manual) setHint('List updated.');
+  } catch(err){
+    if (DATA.length){
+      setHint('No internet — using the list saved on this phone.', false);
+      if (manual) els.status.textContent = 'Offline (saved list)';
+    } else {
+      els.status.textContent = 'Could not load';
+      setHint('Could not load the list. Check internet and tap “Refresh data”.', true);
+    }
+  }
+}
+
+function showPin(msg){
+  els.pinScreen.style.display = 'block';
+  els.pinMsg.textContent = msg || '';
+  els.pinInput.value = '';
+  setTimeout(() => els.pinInput.focus(), 50);
+}
+function savePin(){
+  const v = els.pinInput.value.trim();
+  if (!v){ els.pinMsg.textContent = 'Please enter the PIN.'; return; }
+  store.set(LS_PIN, v);
+  els.pinScreen.style.display = 'none';
+  loadData(true);
+}
+
+/* ------------------------------------------------------------------
+ *  Home-screen install: icon + manifest generated in-page
+ * ------------------------------------------------------------------ */
+function makeIcon(size){
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = size;
+    const g = c.getContext('2d'), s = size / 512;
+    g.fillStyle = '#0b5d3b'; g.fillRect(0, 0, size, size);
+    // magnifier
+    g.strokeStyle = '#ffffff'; g.lineWidth = 34 * s; g.lineCap = 'round';
+    g.beginPath(); g.arc(220*s, 220*s, 120*s, 0, Math.PI*2); g.stroke();
+    g.beginPath(); g.moveTo(308*s, 308*s); g.lineTo(410*s, 410*s); g.lineWidth = 52*s; g.stroke();
+    // rupee sign inside lens
+    g.fillStyle = '#ffd166'; g.font = `900 ${150*s}px system-ui, sans-serif`;
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('₹', 220*s, 228*s);
+    return c.toDataURL('image/png');
+  } catch(e){ return ''; }
+}
+function setupManifest(){
+  const i192 = makeIcon(192), i512 = makeIcon(512);
+  if (i192){ $('faviconLink').href = i192; $('touchIconLink').href = i192; }
+  const base = location.href.split('#')[0].split('?')[0];
+  const manifest = {
+    name: 'Gift Book Search', short_name: 'Gift Book',
+    description: 'Voice search for NEW (Abhishek Marriage) and OLD (Housewarming) gift lists',
+    start_url: base, scope: base.replace(/[^/]*$/, ''), id: base,
+    display: 'standalone', orientation: 'portrait',
+    background_color: '#f4f5f2', theme_color: '#0b5d3b',
+    icons: i512 ? [
+      { src: i192, sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
+      { src: i512, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+    ] : []
+  };
+  try {
+    const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+    $('manifestLink').href = URL.createObjectURL(blob);
+  } catch(e){}
+}
+
+/* ------------------------------------------------------------------
+ *  Wire up
+ * ------------------------------------------------------------------ */
+let typingTimer = null;
+els.q.addEventListener('input', () => {
+  clearTimeout(typingTimer);
+  typingTimer = setTimeout(() => { setHint(''); runSearch(els.q.value, false); }, 120);
+});
+els.q.addEventListener('keydown', e => { if (e.key === 'Enter'){ els.q.blur(); runSearch(els.q.value, false); } });
+els.clear.addEventListener('click', () => {
+  els.q.value = ''; setHint(''); runSearch('', false);
+  try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch(e){}
+});
+els.mic.addEventListener('click', startVoice);
+els.langEn.addEventListener('click', () => setLang('en-IN'));
+els.langMl.addEventListener('click', () => setLang('ml-IN'));
+els.speak.addEventListener('click', () => setSpeak(!speakOn));
+document.querySelectorAll('.pill').forEach(p => p.addEventListener('click', () => { filter = p.dataset.f; render(); }));
+els.refresh.addEventListener('click', () => loadData(true));
+els.pinChange.addEventListener('click', () => showPin());
+els.pinSave.addEventListener('click', savePin);
+els.pinInput.addEventListener('keydown', e => { if (e.key === 'Enter') savePin(); });
+
+if (!SR){ els.mic.disabled = true; els.micLabel.textContent = 'Voice needs Chrome'; }
+setLang(lang); setSpeak(speakOn); setupManifest();
+
+// Instant start from the list saved on this phone, then refresh from Google Sheets.
+const cached = store.get(LS_DATA);
+if (cached){ try { applyData(JSON.parse(cached), true); } catch(e){ store.del(LS_DATA); } }
+render();
+loadData(false);
+})();
+</script>
+</body>
+</html>
